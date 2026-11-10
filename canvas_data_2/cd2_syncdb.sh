@@ -1,4 +1,5 @@
-#!/bin/bash
+#!/bin/bash l
+#
 # set LARGE temp location
 export TMPDIR='/var/lib/canvas-mgmt/tmp'
 # define targets
@@ -12,10 +13,10 @@ cd2ErrorFile=$cd2LogLocation$today"_syncdb_error.log"
 now=$today" "$(date +%T)
 echo "$now | canvas-mgmt | cd2_dbsync.sh" >> $logFile
 # activate python virtual env
-source /var/lib/canvas-mgmt/python39-venv/bin/activate
+source /var/lib/canvas-mgmt/python312-venv/bin/activate
 # grab table listing
 #
-TABLE_NAMES_RAW=$(dap list --namespace canvas)
+TABLE_NAMES_RAW=`dap list tables --namespace canvas`
 TABLE_NAMES="${TABLE_NAMES_RAW#*": "}"
 TABLE_NAMES="${TABLE_NAMES//,/ }"
 #
@@ -29,7 +30,7 @@ do
     echo "    = $now" | tee -a $cd2LogFile
     echo "    = Starting syncdb:  $TABLE" | tee -a $cd2LogFile
     echo "    = Command used: dap --loglevel error --logfile $cd2LogFile syncdb --namespace canvas --table $TABLE" | tee -a $cd2LogFile
-    dap --loglevel debug --logfile "$cd2LogFile" syncdb --namespace canvas --table "$TABLE"
+    dap --loglevel error --logfile "$cd2LogFile" syncdb --namespace canvas --table "$TABLE"
     sleep 2
     echo "==================================================" | tee -a $cd2LogFile
 done
@@ -39,8 +40,8 @@ deactivate
 grep 'Error\|ERROR' $cd2LogFile >> $cd2ErrorFile
 if [ -s "$cd2ErrorFile" ]; then
     subjectLine=$today"_CD2_SYNCDB_ERRORS"
-    cat $cd2ErrorFile | mail -s $subjectLine MyUser@MyDomain.edu
+    cat $cd2ErrorFile | mail -s $subjectLine reynlds@illinois.edu
 else
     subjectLine=$today"_CD2_SYNCDB_PASS"
-    echo $subjectLine | mail -s $subjectLine MyUser@MyDomain.edu
+    echo $subjectLine | mail -s $subjectLine reynlds@illinois.edu
 fi
