@@ -179,17 +179,20 @@ def main():
         print()
 
         if lookupChoice == 'c':
-            crn = input('Enter CRN: ')
+            crns = []
+            while not crns:
+                crns = [crn.strip() for crn in input('Enter CRN(s), separated by commas: ').split(',') if crn.strip()]
             termcode = input('Enter Banner Term ID: ')
-            spaces = query_spaces_by_crn(engine, crn, termcode)
-            if spaces:
-                print(f"Spaces using CRN {crn}:")
-                for space in spaces:
-                    print(f"  {space[0]}")
-                print()
-            else:
-                print(f"No spaces found for CRN {crn}.")
-                print()
+            for crn in crns:
+                spaces = query_spaces_by_crn(engine, crn, termcode)
+                if spaces:
+                    print(f"Spaces using CRN {crn}:")
+                    for space in spaces:
+                        print(f"  {space[0]}")
+                    print()
+                else:
+                    print(f"No spaces found for CRN {crn}.")
+                    print()
         else:
             space_id = input('Enter space ID: ')
             crns = query_crns_by_space(engine, space_id)
