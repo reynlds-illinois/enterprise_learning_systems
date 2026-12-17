@@ -197,7 +197,7 @@ def print_enrollment_table(rows):
 def choose_status_for_enrollment(enrollment_id, current_status):
     while True:
         prompt = (
-            f"  > New status for enrollment ID {enrollment_id} (a=Active, c=Completed, i=Inactive, d=Deleted, q=Skip) "
+            f"  > New status for enrollment ID {enrollment_id} (a=Active, c=Completed, i=Inactive, d=Deleted, q=Skip change) "
             f"  > [current={current_status}]: "
         )
         choice = input(prompt).strip().lower()
@@ -212,6 +212,7 @@ def plan_enrollment_changes(rows):
     by_id = {row["enroll_id"]: row for row in rows}
     deleted_rows = [row for row in rows if row["status"] == "deleted"]
     plan = {}
+    selected_rows = {}
 
     if deleted_rows:
         print(f"  > Found {len(deleted_rows)} deleted enrollment(s) in this term.")
@@ -226,14 +227,15 @@ def plan_enrollment_changes(rows):
             print()
 
     print()
-    print("  > You can now add or override specific enrollment changes.")
+    print("  > Select enrollments for reports and optionally add or override enrollment changes.")
     print()
-    print("  > Enter enrollment IDs as comma-separated values. Press Enter to stop adding IDs.")
+    print("  > Enter enrollment IDs as comma-separated values. Only entered IDs will receive reports.")
+    print("  > Press Enter to stop adding IDs.")
     print()
 
     while True:
         print()
-        selection = input("  > Enrollment ID(s) to modify (blank to finish): ").strip()
+        selection = input("  > Enrollment ID(s) for reports (blank to finish): ").strip()
         #print()
         if not selection:
             break
@@ -246,12 +248,15 @@ def plan_enrollment_changes(rows):
                 print(f"  >>> Enrollment ID not in table: {enrollment_id}")
             else:
                 valid_ids.append(enrollment_id)
+                selected_rows[enrollment_id] = by_id[enrollment_id]
 
         for enrollment_id in valid_ids:
             current_status = by_id[enrollment_id]["status"]
             new_status = choose_status_for_enrollment(enrollment_id, current_status)
             if not new_status:
-                print(f"  = Skipped {enrollment_id}")
+                print(f"  = Skipped custom change for {enrollment_id}")
+                if enrollment_id in plan:
+                    print(f"  = Previously planned change for {enrollment_id} remains in effect.")
                 continue
             if new_status == current_status:
                 print(f"  = No-op for {enrollment_id}; target status matches current status.")
@@ -260,7 +265,7 @@ def plan_enrollment_changes(rows):
 
     if not plan:
         print("  = No enrollment changes were planned.")
-        return []
+        return [], list(selected_rows.values())
 
     preview_rows = []
     for enrollment_id, target_status in plan.items():
@@ -282,9 +287,12 @@ def plan_enrollment_changes(rows):
 
     if not yesOrNo("Proceed with these enrollment changes?"):
         print("  = Enrollment changes cancelled by user.")
-        return []
+        return [], list(selected_rows.values())
 
-    return [{"enroll_id": enroll_id, "new_status": new_status, "row": by_id[enroll_id]} for enroll_id, new_status in plan.items()]
+    return (
+        [{"enroll_id": enroll_id, "new_status": new_status, "row": by_id[enroll_id]} for enroll_id, new_status in plan.items()],
+        list(selected_rows.values()),
+    )
 #
 def canvas_enrollment_edit(enroll_id, canvas_api, canvas_auth, row, enrollment_new_status, canvas_user_id, sleep_delay=1):
     reset_date = False
@@ -491,8 +499,11 @@ def main():
         return
 
     print_enrollment_table(rows)
-    planned_changes = plan_enrollment_changes(rows)
+    planned_changes, selected_rows = plan_enrollment_changes(rows)
     if not planned_changes:
+        if not selected_rows:
+            print("\n>>> No enrollments selected for reports. Exiting.\n")
+            return
         if not yesOrNo("  > No enrollment changes are planned. Continue to report generation anyway?"):
             print("\n>>> Exiting with no changes made.\n")
             return
@@ -531,16 +542,17 @@ def main():
             for failure in failed_changes:
                 print(f"    - {failure['enroll_id']}: {failure['error']}")
             print("")
-            if not changed_rows:
-                print(">>> No enrollment changes succeeded. Cannot proceed to report generation for changed enrollments.\n")
-                return
-            if not yesOrNo("  > Continue to report generation using only successful enrollment changes?"):
-                print("\n>>> Exiting by user request after partial enrollment failures.\n")
+            print("  >>> Failed enrollment changes may affect access to their course reports.")
+            if selected_rows and not yesOrNo("  > Continue to report generation for selected courses?"):
+                print("\n>>> Exiting by user request after enrollment failures.\n")
                 return
 
-    target_rows = changed_rows if changed_rows else rows
+    if not selected_rows:
+        print("\n>>> No enrollments selected for reports. Exiting.\n")
+        return
+
     unique_target_rows = {}
-    for row in target_rows:
+    for row in selected_rows:
         unique_target_rows[str(row["course_id"])] = row
     report_rows = list(unique_target_rows.values())
 
